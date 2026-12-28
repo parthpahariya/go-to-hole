@@ -1304,6 +1304,7 @@ func draw_map_button(center:Vector2):
 	draw_arc(center,16,0,TAU,48,Color("43527a"),1)
 
 func draw_laser_preview(center:Vector2,mode:int,chosen:bool):
+	var panel_origin = settings_origin()
 	var color = [CYAN,GOLD,Color("d19aff")][mode]
 	var ship = center+Vector2(0,12)
 	var muzzle = ship+Vector2.UP*13
@@ -1317,10 +1318,10 @@ func draw_laser_preview(center:Vector2,mode:int,chosen:bool):
 				continue
 			var point = start+bolt.direction*(5+travel*55)
 			glow(point,8,color)
-			draw_set_transform(point,bolt.direction.angle())
+			draw_set_transform(panel_origin+point,bolt.direction.angle())
 			icon(art.laser,Vector2.ZERO,Vector2(11,4),color)
 			box(-4,-1,9,2,WHITE)
-			draw_set_transform(Vector2.ZERO)
+			draw_set_transform(panel_origin)
 	glow(ship,19,color)
 	icon(ship_texture(preview),ship,Vector2(24,24),PAINTS[selection[0]])
 	if chosen:
