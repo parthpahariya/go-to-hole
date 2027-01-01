@@ -80,6 +80,7 @@ var portal_pos = Vector2.ZERO
 var portal_age = -1.0
 var hunter = Vector2.ZERO
 var hunting = false
+const GAME_SCALE = 0.75
 const FIELD = Vector2(480,270)
 const SETTINGS_SIZE = Vector2(236,136)
 const SOUND_ROW = Rect2(2,31,232,32)
@@ -106,6 +107,41 @@ const GALAXIES = ["LYRA","VELA","AURORA","NOVA"]
 const HUES = [Color("43eaff"),Color("bc86ff"),Color("ff9654"),Color("fc6099")]
 const STAGES = 4
 const JUMP_TIME = 1.85
+const FORMATION_TIME = 3.4
+var formation_time = FORMATION_TIME
+
+func forming():
+	return phase=="map" and formation_time<FORMATION_TIME
+
+func draw_formation(size:Vector2):
+	var center = size*0.5
+	var t = formation_time
+	var expand = 1.0-pow(1.0-clampf(t/0.83,0,1),3)
+	var swirl = smoothstep(0.38,1.88,t)
+	var release = smoothstep(2.02,FORMATION_TIME,t)
+	var radius = minf(size.x,size.y)*0.42
+	var fade = 1.0-release
+	draw_rect(Rect2(Vector2.ZERO,size),Color(INK,0.97*fade))
+	var tilt = Transform2D(-0.28,center).scaled_local(Vector2(1,1-0.42*swirl))
+	draw_set_transform_matrix(tilt)
+	# A deterministic star field keeps the intro independent of gameplay randomness.
+	for i in 1340:
+		var r = sqrt(fmod(i*0.41421356,1.0))
+		var scatter = fmod(i*2.399963,TAU)-PI
+		var angle = i%3*TAU/3+4.8*r+scatter*lerpf(1.0,0.09 if i%6 else 0.52,swirl)+t*0.62
+		var distance = radius*r*expand*(1.28-0.28*swirl)
+		var at = Vector2.from_angle(angle)*distance
+		var tint = GOLD.lerp(Color("89c5ff"),r) if i%3 else WHITE
+		var spark = 1.0+0.33*sin(i*2.1+t*5)
+		draw_circle(at,spark,Color(tint,fade*(0.94-0.44*r)))
+	draw_set_transform(Vector2.ZERO)
+	var flash = 1.0-smoothstep(0.05,0.88,t)
+	glow(center,radius*(0.43+flash),Color(GOLD,fade))
+	draw_circle(center,(6+flash*15)*fade,WHITE)
+	if t<2.45:
+		label("TAP TO SKIP",center.x,size.y-18,Color(WHITE,0.7),true)
+
+
 var galaxy_art: Array[Texture2D] = []
 var distant_art: Array[Texture2D] = []
 var map_from = 0
@@ -152,12 +188,13 @@ func _ready():
 		galaxy_art.append(make_galaxy(i))
 	load_progress()
 	show_map(level)
+	if not Engine.is_editor_hint():
+		formation_time = 0.0
 	layout()
 
 func layout():
 	var window = get_window()
-	var footer = 0 if phase=="map" else (80 if mobile else 38)
-	var required = Vector2i(480,270+footer)
+	var required = Vector2i(FIELD)
 	if not Engine.is_editor_hint() and window.content_scale_size!=required:
 		window.content_scale_size = required
 	var spare = (get_viewport_rect().size-Vector2(required)).max(Vector2.ZERO)
@@ -166,7 +203,10 @@ func layout():
 		margin = Vector2.ZERO
 	position = margin
 	# Keep sector coordinates centered and open the extra width to flight.
-	var bounds = Rect2(-margin.x,0,get_viewport_rect().size.x,FIELD.y)
+	var screen = Rect2(-margin,get_viewport_rect().size)
+	# Expand world coordinates around the sector center so physics and art scale together.
+	var world_size = screen.size/GAME_SCALE
+	var bounds = Rect2(screen.get_center()-world_size/2,world_size)
 	if background==null or flight_area!=bounds:
 		var extra_width = bounds.end.x-flight_area.end.x
 		flight_area = bounds
@@ -175,10 +215,10 @@ func layout():
 		if phase!="map":
 			exit_point.x += extra_width
 		background = make_sky()
-	pad = Vector2(56-margin.x,310)
-	fire_center = Vector2(424+margin.x,310) if mobile else Vector2(364,289)
+	pad = Vector2(56-margin.x,screen.end.y-40)
+	fire_center = Vector2(424+margin.x,screen.end.y-40) if mobile else Vector2(364,screen.end.y-19)
 	fire_radius = 31 if mobile else 16
-	exit_button = Rect2(276,288,74,25) if mobile else Rect2(195,277,60,24)
+	exit_button = Rect2(screen.position+Vector2(8,8),Vector2(17,17))
 
 func load_progress():
 	var save = ConfigFile.new()
@@ -210,6 +250,7 @@ func save_progress():
 		push_warning("Could not save sector progress")
 
 func show_map(next:int):
+	formation_time = FORMATION_TIME
 	map_from = level
 	level = next
 	reset()
@@ -321,6 +362,9 @@ func select_sector(next:int):
 		tone(420,0.13,850)
 
 func map_press(point:Vector2):
+	if forming():
+		formation_time = FORMATION_TIME
+		return
 	if settings_open:
 		settings_press(point)
 		return
@@ -435,7 +479,7 @@ func press(point:Vector2,id):
 	if phase in ["idle","flight"] and point.distance_to(fire_center)<=fire_radius:
 		fire_inputs[id] = true
 		shoot()
-	elif mobile and stick_owner==null and point.y>=270 and point.distance_to(pad)<=42:
+	elif mobile and stick_owner==null and point.distance_to(pad)<=42:
 		stick_owner = id
 		drag_stick(point)
 
@@ -459,6 +503,9 @@ func _notification(what):
 		fire_inputs.clear()
 
 func _input(event):
+	if forming() and event is InputEventKey and event.pressed:
+		formation_time = FORMATION_TIME
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if phase=="map":
 			if settings_open:
@@ -572,11 +619,11 @@ func message(s):
 	popup_at = pos
 	popup_time = 1.0
 
-func die(reason):
+func die():
 	phase = "dead"
 	delay = 0.55
 	burst(pos,RED,32)
-	message(reason)
+	popup_time = 0
 	tone(90,0.48,20)
 
 const ROCK_WARNING = 0.75
@@ -612,14 +659,14 @@ func draw_rock(data):
 		arrow(warning+velocity.normalized()*8,velocity.angle(),tint)
 		return
 	var point = rock(data)
-	if point.y < -14 or point.y > 284:
+	if point.y < flight_area.position.y-14 or point.y > flight_area.end.y+14:
 		return
 	for j in 6:
 		var spark = point-velocity.normalized()*(12+j*3)
 		box(spark.x,spark.y,2,2,Color(GOLD,0.8-j*0.13))
-	draw_set_transform(point.round(),floor(age*6)*PI/8)
+	world_transform(point.round(),floor(age*6)*PI/8)
 	sprite(ROCK,Vector2.ZERO,2)
-	draw_set_transform(Vector2.ZERO)
+	world_transform(Vector2.ZERO)
 
 func open_portal():
 	# Leave room for the warning, the ship, and the exit vortex.
@@ -708,7 +755,7 @@ func update_portal(dt):
 				return
 		hunter = next
 		if hunter.distance_to(pos)<13:
-			die("ALIEN HIT")
+			die()
 
 func trick_sector():
 	var at_entry = pos.distance_to(RIFT_IN)<18
@@ -783,13 +830,13 @@ func tick(dt):
 	if level in [TRICK,MIRROR]:
 		trick_sector()
 	match contact(pos):
-		"comet": die("COMET STRIKE")
-		"satellite": die("SATELLITE HIT")
-		"ice": die("ICE IMPACT")
-		"mine": die("MINE TRIGGERED")
-		"rock": die("ASTEROID HIT")
-		"core": die("CRUSHED")
-		"lost": die("LOST IN SPACE")
+		"comet": die()
+		"satellite": die()
+		"ice": die()
+		"mine": die()
+		"rock": die()
+		"core": die()
+		"lost": die()
 		"goal":
 			stars[level] = maxi(stars[level],1+int(fuel>=25)+int(fuel>=50))
 			unlocked = maxi(unlocked,mini(level+1,MAPS.size()-1))
@@ -815,6 +862,7 @@ func tick(dt):
 func _physics_process(dt):
 	if phase=="map":
 		map_time += dt
+		formation_time = minf(FORMATION_TIME,formation_time+dt)
 	elif phase!="victory":
 		for i in 2:
 			tick(dt/2)
@@ -900,7 +948,7 @@ func hole(w):
 			draw_circle(p,r+4,c)
 			draw_circle(p,r+2,c.lerp(WHITE,0.7))
 			draw_circle(p,r,Color.BLACK)
-	label("%.1fG"%G[tier],p.x,p.y+31,c,true)
+	world_label("%.1fG"%G[tier],p+Vector2(0,31),c)
 
 func vortex(p):
 	glow(p,45,CYAN)
@@ -913,7 +961,7 @@ func vortex(p):
 	draw_circle(p,12,WHITE)
 	draw_circle(p,10,Color("124bb4"))
 	draw_circle(p,7,INK)
-	label("EXIT",p.x,p.y+35,GOLD,true)
+	world_label("EXIT",p+Vector2(0,35),GOLD)
 
 const SHIP = [
  ".......ww.......",
@@ -1000,7 +1048,7 @@ func arrival_gate(entry:Vector2):
 	var scale_px = smoothstep(0.0,0.2,elapsed)*(1.0-smoothstep(EMERGE_END,ENTRY_END,elapsed))
 	if scale_px<0.02:
 		return
-	draw_set_transform(entry,0,Vector2(0.55,1)*scale_px)
+	world_transform(entry,0,Vector2(0.55,1)*scale_px)
 	glow(Vector2.ZERO,29,CYAN)
 	draw_circle(Vector2.ZERO,18,INK)
 	for arm in 4:
@@ -1014,7 +1062,7 @@ func arrival_gate(entry:Vector2):
 		var angle = i*TAU/16+elapsed*4
 		var v = Vector2.from_angle(angle)*(19+fmod(19*i+elapsed*35,9))
 		box(v.x,v.y,2,2,GOLD if i%3==0 else CYAN)
-	draw_set_transform(Vector2.ZERO)
+	world_transform(Vector2.ZERO)
 
 func spaceship():
 	var at = pos
@@ -1032,7 +1080,7 @@ func spaceship():
 			rows = rows.duplicate()
 			for y in range(visible_rows,rows.size()):
 				rows[y] = ".".repeat(rows[y].length())
-	draw_set_transform(at.round(),heading.angle()+PI/2)
+	world_transform(at.round(),heading.angle()+PI/2)
 	if firing:
 		var flame = 5+int(clock_time*24)%4
 		box(-2,8,4,flame,Color("ff7842"))
@@ -1042,7 +1090,7 @@ func spaceship():
 	if shot_delay>0.045:
 		box(-2,-12,4,4,CYAN)
 		box(-1,-13,2,5,WHITE)
-	draw_set_transform(Vector2.ZERO)
+	world_transform(Vector2.ZERO)
 
 func arrow(p,a,c):
 	for i in 5:
@@ -1173,6 +1221,20 @@ func draw_jump():
 	draw_circle(pulse,3,CYAN)
 	draw_circle(pulse,1.8,WHITE)
 
+func draw_routes():
+	for i in GALAXIES.size()-1:
+		var a = galaxy_center(i)
+		var b = galaxy_center(i+1)
+		var tint = CYAN if unlocked>=(i+1)*STAGES else Color("939cc6")
+		var path = PackedVector2Array()
+		for j in 33:
+			path.append(travel_point(a,b,j/32.0))
+		draw_polyline(path,Color(INK,0.85),4,true)
+		draw_polyline(path,Color(tint,0.72),1.5,true)
+		var pulse = travel_point(a,b,fposmod(clock_time*0.4+i*0.35,1.0))
+		glow(pulse,7,tint)
+		draw_circle(pulse,1.5,WHITE)
+
 func draw_map():
 	var size = get_viewport_rect().size
 	draw_texture_rect(background,Rect2(Vector2.ZERO,size),false)
@@ -1182,8 +1244,12 @@ func draw_map():
 		var tint = Color(WHITE,0.5+0.45*sin(clock_time*2+i))
 		box(p.x-1,p.y,3,1,tint)
 		box(p.x,p.y-1,1,3,tint)
+	draw_routes()
 	for i in GALAXIES.size():
 		draw_galaxy(i)
+	if forming():
+		draw_formation(size)
+		return
 	if traveling():
 		draw_jump()
 	draw_circle(Vector2(24,24),16,Color("0b102e"))
@@ -1269,27 +1335,29 @@ func draw_guide():
 	button(120,210,140,30,"BACK",CYAN)
 
 func hud():
-	var size = get_viewport_rect().size
-	box(-margin.x,270,size.x,size.y-margin.y-270,Color("08091f"))
-	box(-margin.x,270,size.x,1,Color("33325b"))
-	button(exit_button.position.x,exit_button.position.y,exit_button.size.x,exit_button.size.y,"EXIT",RED)
-	var x = 120 if mobile else 12
-	var y = 295 if mobile else 285
+	var screen = Rect2(-margin,get_viewport_rect().size)
+	draw_set_transform(exit_button.get_center(),0,Vector2(0.5,0.5))
+	draw_polyline(PackedVector2Array([
+		Vector2(1,-8),Vector2(9,-8),Vector2(9,8),Vector2(1,8)
+	]),RED,2)
+	draw_line(Vector2(-9,0),Vector2(4,0),RED,2)
+	draw_polyline(PackedVector2Array([
+		Vector2(-4,-5),Vector2(-9,0),Vector2(-4,5)
+	]),RED,2)
+	draw_set_transform(Vector2.ZERO)
+	var x = screen.get_center().x-68
+	var y = screen.position.y+15
 	var col = RED if fuel<25 else (GOLD if fuel<50 else CYAN)
 	label("JET",x,y,col)
 	for i in 20:
 		box(x+29+i*4,y-1,3,9,col if fuel>i*5 else Color("343558"))
 	label("%d%%"%ceil(fuel),x+113,y,WHITE)
-	var sensor = "NONE"
-	var tint = WHITE
 	for w in wells:
 		if pos.distance_to(w[0])<84:
-			sensor = "%.1fG"%G[w[1]]
-			tint = COLORS[w[1]]
-	var right = 281 if mobile else 410
-	var sensor_y = y+23 if mobile else y
-	label("PULL",right,sensor_y,WHITE)
-	label(sensor,right+31,sensor_y,tint)
+			var right = screen.end.x-78
+			label("PULL",right,y,WHITE)
+			label("%.1fG"%G[w[1]],right+31,y,COLORS[w[1]])
+			break
 	if phase in ["idle","flight"]:
 		var tint_fire = GOLD if recharge<=0 and shots_left==0 else RED
 		draw_circle(fire_center,fire_radius,tint_fire)
@@ -1353,6 +1421,22 @@ func draw_space_hazards():
 			if not switched:
 				ring(Vector2(366,179),24,Color(RED,0.7))
 
+func world_view() -> Transform2D:
+	var center = flight_area.get_center()
+	return Transform2D(0,Vector2.ONE*GAME_SCALE,0,center*(1.0-GAME_SCALE))
+
+# Draw text at HUD resolution so thin strokes survive the gameplay zoom.
+func world_label(value:String,point:Vector2,tint:Color):
+	var at = (world_view()*point).round()
+	draw_set_transform(Vector2.ZERO)
+	var width = value.length()*6
+	box(at.x-width/2-2,at.y-2,width+4,11,Color(INK,0.86))
+	label(value,at.x,at.y,tint,true)
+	draw_set_transform_matrix(world_view())
+
+func world_transform(offset:Vector2,angle:float=0,stretch:Vector2=Vector2.ONE):
+	draw_set_transform_matrix(world_view()*Transform2D(angle,stretch,0,offset))
+
 func _draw():
 	if background == null:
 		return
@@ -1361,9 +1445,10 @@ func _draw():
 	if phase=="map":
 		draw_map()
 		return
-	draw_texture(background,flight_area.position)
+	world_transform(Vector2.ZERO)
+	draw_texture_rect(background,flight_area,false)
 	for i in int(flight_area.size.x/9.6):
-		var p = flight_area.position+Vector2((i*137)%int(flight_area.size.x),(i*73)%270)
+		var p = flight_area.position+Vector2((i*137)%int(flight_area.size.x),(i*73)%int(flight_area.size.y))
 		var c = Color(WHITE,0.55+0.43*sin(clock_time*2+i))
 		box(p.x-1,p.y,3,1,c)
 		box(p.x,p.y-1,1,3,c)
@@ -1406,14 +1491,14 @@ func _draw():
 	if phase in ["idle","flight"]:
 		spaceship()
 	if popup_time>0:
-		label(popup,clampf(popup_at.x,68,412),clampf(popup_at.y-36+popup_time*15,39,228),GOLD if phase!="dead" else RED,true)
+		label(popup,clampf(popup_at.x,68,412),clampf(popup_at.y-36+popup_time*15,39,228),GOLD,true)
 	if phase=="clear":
 		rating(224,134,stars[level])
 	draw_set_transform(Vector2.ZERO)
-	for y in range(0,270,2):
-		box(-margin.x,y,flight_area.size.x,1,Color(0,0,0,0.055))
+	for y in range(int(-margin.y),int(get_viewport_rect().size.y-margin.y),2):
+		box(-margin.x,y,get_viewport_rect().size.x,1,Color(0,0,0,0.055))
 	if phase=="victory":
-		draw_rect(flight_area,Color(INK,0.89))
+		draw_rect(Rect2(-margin,get_viewport_rect().size),Color(INK,0.89))
 		label("MISSION COMPLETE",240,69,GOLD,true,2,true)
 		label("%d / %d STARS"%[stars.reduce(func(a,b):return a+b),MAPS.size()*3],240,110,CYAN,true)
 		label("%d ATTEMPTS    %d RETRIES"%[attempts,retries],240,139,WHITE,true)

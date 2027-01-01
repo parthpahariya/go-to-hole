@@ -2,7 +2,7 @@
 
 [Play in your browser](https://orbit-leap-dx-pp.aryanpaharia.chatgpt.site) · [Android APK](OrbitLeapDX.apk)
 
-Pilot a spaceship through 18 sectors and reach the glowing **EXIT** before you drift off course. Each sector starts with the ship at rest. Your first thrust sets you moving, and releasing the controls lets you coast. Gravity keeps bending your path even when the engine is off.
+Pilot a spaceship through 20 sectors and reach the glowing **EXIT** before you drift off course. Each sector starts with the ship at rest. Your first thrust sets you moving, and releasing the controls lets you coast. Gravity keeps bending your path even when the engine is off.
 
 ## First flight
 
@@ -24,7 +24,9 @@ Pilot a spaceship through 18 sectors and reach the glowing **EXIT** before you d
 | Toggle sound effects | — | Tap the gear on the map and switch Sound on or off |
 | Return after victory | — | Select SECTOR MAP |
 
-Tap any of the 18 spiral galaxies to fly its sector. You can play them in any order. **EXIT** returns you to the map.
+The opening burst forms a spiral, then expands into the sector map. Tap to skip it. Follow the numbered routes or pick any galaxy. The gold ring marks the current sector.
+
+Tap any of the 20 spiral galaxies to fly its sector. You can play them in any order. **EXIT** returns you to the map.
 
 ### Ship shop
 
@@ -47,12 +49,12 @@ Tap the top-right gear on the galaxy map. **Sound** switches effects on at full 
 | Vela | 5–8 |
 | Aurora | 9–12 |
 | Nova | 13–16 |
-| Sol | 17–18 |
+| Sol | 17–20 |
 
 
 ## Ship cannon
 
-Press **Space**, click **FIRE** or tap **FIRE** in any of the 18 sectors. You can shoot before takeoff without moving the ship or using fuel. Hold the control to repeat three-shot bursts after a 0.45-second recharge.
+Press **Space**, click **FIRE** or tap **FIRE** in any of the 20 sectors. You can shoot before takeoff without moving the ship or using fuel. Hold the control to repeat three-shot bursts after a 0.45-second recharge.
 
 Aim with the ship’s nose. Each laser travels straight along the heading at the moment it fires. Turn during a burst to spread the shots, or keep a steady heading to group them. Rocks and gravity cores block shots. In sectors 4–11, one hit destroys the pursuing alien.
 
@@ -64,7 +66,7 @@ Fuel only decreases during flight. Coasting and gravity assists conserve fuel. E
 
 **PULL** shows the strength of a nearby gravity well. For a **slingshot**, fly within 46 game pixels of its center, avoid the core, then leave its 84-pixel field faster than 180 pixels per second.
 
-An attempt starts with your first thrust. Manual retries and automatic restarts after a crash both count as retries. Clearing sector 18 after unlocking it in sequence opens the victory screen. The game saves your campaign progress locally.
+An attempt starts with your first thrust. Manual retries and automatic restarts after a crash both count as retries. Clearing sector 20 after unlocking it in sequence opens the victory screen. The game saves your campaign progress locally.
 
 ## Sector guide
 
@@ -90,6 +92,8 @@ Moving rocks and comets follow timed paths. Watch the warning arrows before thru
 | 16 | Mirror Drift | Use the paired rifts. At x = 236 gravity flips upward and a new boulder appears below the exit. |
 | 17 | Planet Siege | Watch for the cannon flash. Change course after the turret locks on. |
 | 18 | Solar Transit | Gold warns of an approaching planet. Red marks the dangerous part of its orbit. Avoid the sun throughout the flight. |
+| 19 | Meteor Shower | Watch the warning arrows and steer between diagonal waves. Shoot the glowing heads to clear a path. |
+| 20 | Asteroid Passage | Thrust upward into the first bend, dive between the asteroid clusters, then turn back up toward the exit. |
 
 ## Godot assets
 
@@ -157,4 +161,4 @@ Configure the Android SDK, Java SDK and signing settings in Godot. Open the root
 
 In [orbit.gd](orbit.gd), each `MAPS` entry contains the sector name, exit position, gravity wells and moving rock lanes. Coordinates start at the upper left, with positive Y pointing down. A well stores its center and a tier index into `G`. Each rock lane stores the top X coordinate, bottom X coordinate, signed vertical speed and start delay. Special sectors add hazards in `reset()`, `gravity()`, `contact()` and `trick_sector()`.
 
-After changing layouts or physics, play all 18 sectors in order using normal controls. Check stationary starts, collision boundaries, fuel rewards, automatic retries, sector transitions and the victory screen. Record stars, attempts and retries for each run, along with the platform and whether the run was manual or scripted.
+After changing layouts or physics, play all 20 sectors in order using normal controls. Check stationary starts, collision boundaries, fuel rewards, automatic retries, sector transitions and the victory screen. Record stars, attempts and retries for each run, along with the platform and whether the run was manual or scripted.
